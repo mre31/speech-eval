@@ -67,10 +67,6 @@ class TurkishSTT:
         Returns:
             Tuple of (raw_transcript, normalized_text)
         """
-        if target_text and target_text.strip():
-            norm = normalize_turkish_text(target_text)
-            return target_text.strip(), norm
-
         segments, _ = self.model.transcribe(
             audio,
             language="tr",
@@ -80,5 +76,7 @@ class TurkishSTT:
         )
         
         raw_text = " ".join([seg.text for seg in segments]).strip()
-        norm_text = normalize_turkish_text(raw_text)
+        # A supplied prompt is the expected/alignment text, but raw_text must
+        # remain the actual Whisper transcript.
+        norm_text = normalize_turkish_text(target_text) if target_text and target_text.strip() else normalize_turkish_text(raw_text)
         return raw_text, norm_text

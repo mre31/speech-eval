@@ -125,8 +125,10 @@ async def evaluate_audio(
             ]
         }
         return JSONResponse(content=data)
-    except Exception as e:
+    except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Analiz servisi hatası: {e}")
     finally:
         if tmp_path.exists():
             os.remove(tmp_path)

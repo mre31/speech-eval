@@ -106,8 +106,7 @@ class SpeechScorer:
 
         # Apply observed pronunciation multiplier (e.g. dropped/elided sounds or substitutions)
         total = raw_total * score_multiplier
-        if score_multiplier < 0.95:
-            embedding_score = embedding_score * score_multiplier
+        embedding_score = embedding_score * score_multiplier
 
         final_note = diagnostic_note if diagnostic_note else ("; ".join(notes) if notes else "Standart telaffuz")
 
@@ -140,12 +139,7 @@ class SpeechScorer:
         expected_text: str
     ) -> EvaluationResult:
         """Performs confidence-weighted robust aggregation over all phonemes."""
-        valid_items = [p for p in phoneme_scores if p.is_valid]
-        if not valid_items:
-            # Fallback to all items if all were flagged
-            valid_items = phoneme_scores
-
-        if not valid_items:
+        if not phoneme_scores:
             return EvaluationResult(
                 overall_score=0.0,
                 pronunciation_score=0.0,
@@ -160,17 +154,21 @@ class SpeechScorer:
                 phoneme_scores=phoneme_scores
             )
 
+        # Keep flagged phonemes with reduced weight: bad pronunciation can
+        # itself lower alignment confidence.
+        valid_items = phoneme_scores
+
         # Robust trimmed mean calculation helper
         def robust_weighted_mean(scores: List[float], weights: List[float]) -> float:
             if not scores:
                 return 80.0
-            if len(scores) <= 4:
+            if len(scores) < 10:
                 return float(np.average(scores, weights=weights))
             
             # Trim extreme top and bottom outliers according to config trim ratio
-            trim_k = max(1, int(len(scores) * self.config.outlier_trim_ratio))
+            trim_k = int(len(scores) * self.config.outlier_trim_ratio)
             sorted_pairs = sorted(zip(scores, weights), key=lambda x: x[0])
-            trimmed_pairs = sorted_pairs[trim_k:-trim_k]
+            trimmed_pairs = sorted_pairs[trim_k:-trim_k] if trim_k else sorted_pairs
             
             if not trimmed_pairs:
                 trimmed_pairs = sorted_pairs
@@ -180,7 +178,10 @@ class SpeechScorer:
             return float(np.average(sub_scores, weights=sub_weights))
 
         all_scores = [p.total_score for p in valid_items]
-        all_weights = [max(0.1, p.alignment_confidence) for p in valid_items]
+        all_weights = [
+            max(0.05, p.alignment_confidence) * (1.0 if p.is_valid else 0.35)
+            for p in valid_items
+        ]
 
         overall_raw = robust_weighted_mean(all_scores, all_weights)
 
